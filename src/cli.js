@@ -669,7 +669,7 @@ function runExternal(invocation, args, options = {}) {
     return;
   }
 
-  const result = spawnSync(invocation.command, fullArgs, {
+  const result = spawnCommand(invocation.command, fullArgs, {
     cwd: options.cwd,
     stdio: options.quiet ? "pipe" : "inherit",
     env: process.env
@@ -685,10 +685,32 @@ function runExternal(invocation, args, options = {}) {
 }
 
 function captureCommand(command, args) {
-  return spawnSync(command, args, {
+  return spawnCommand(command, args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"]
   });
+}
+
+function spawnCommand(command, args, spawnOptions) {
+  // Windows: npm-installed CLIs (codegraph, npm, npx) are .cmd batch scripts,
+  // which Node refuses to spawn without a shell (CVE-2024-27980).
+  if (process.platform === "win32") {
+    return spawnSync(buildWindowsCommandLine(command, args), { ...spawnOptions, shell: true });
+  }
+
+  return spawnSync(command, args, spawnOptions);
+}
+
+export function buildWindowsCommandLine(command, args) {
+  return [command, ...args].map(quoteWindowsArg).join(" ");
+}
+
+function quoteWindowsArg(value) {
+  // covers bare commands, C:\-style paths, --flag=value, and package@version specs
+  if (/^[A-Za-z0-9_.\\/:@=,-]+$/.test(value)) {
+    return value;
+  }
+  return `"${value.replace(/"/g, '""')}"`;
 }
 
 async function getCodeGraphVersionCheck({ executablePath, minimumVersion, versionPolicy }) {

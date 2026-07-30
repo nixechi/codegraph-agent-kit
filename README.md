@@ -30,6 +30,16 @@ npx github:nixechi/codegraph-agent-kit doctor
 
 사내 npm registry에 배포한 뒤에는 `npx @nixechi/codegraph-agent-kit ...` 형태로, 전역 설치(`npm i -g`) 후에는 `codegraph-agent-kit` 또는 짧은 alias `cg-kit`으로 실행할 수 있습니다.
 
+## Supported Platforms
+
+macOS, Linux, Windows 모두 지원합니다. 공통 요구사항은 Node.js 18 이상과 `npx`(npm에 포함)뿐입니다.
+
+- **macOS / Linux**: 위 Quick Start를 그대로 실행하면 됩니다.
+- **Windows**: PowerShell과 CMD 어디서든 같은 명령을 그대로 실행하면 됩니다. npm이 설치하는 CLI(`codegraph`, `npm`, `npx`)가 Windows에서는 `.cmd` 스크립트라는 차이가 있는데, kit이 내부에서 shell을 통해 실행하도록 처리하므로 신경 쓸 필요 없습니다.
+- doctor의 에이전트 설정 확인 경로(`~/.claude.json` 등)는 각 OS의 사용자 홈 디렉터리로 자동 확장됩니다.
+
+CodeGraph CLI를 npm 대신 공식 installer로 설치하는 경우 OS별 명령은 [CodeGraph 저장소](https://github.com/colbymchenry/codegraph)를 참고하세요 (macOS/Linux는 `curl ... | sh`, Windows는 PowerShell `irm ... | iex`). 어느 쪽으로 설치했든 kit은 PATH에서 `codegraph`를 찾아 사용합니다.
+
 ## Commands
 
 ```bash
