@@ -1,0 +1,34 @@
+{
+  "name": "@nixechi/codegraph-agent-kit",
+  "version": "0.1.0",
+  "description": "Team wrapper kit for installing and initializing CodeGraph with predictable defaults.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nixechi/codegraph-agent-kit.git"
+  },
+  "type": "module",
+  "bin": {
+    "codegraph-agent-kit": "./bin/codegraph-agent-kit.js",
+    "cg-kit": "./bin/codegraph-agent-kit.js"
+  },
+  "scripts": {
+    "check": "node --check bin/codegraph-agent-kit.js && node --check src/cli.js",
+    "test": "node --test test/*.test.js",
+    "smoke": "node bin/codegraph-agent-kit.js help && node bin/codegraph-agent-kit.js doctor --json"
+  },
+  "files": [
+    "bin/",
+    "config/",
+    "docs/",
+    "src/",
+    "templates/",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "license": "MIT"
+}

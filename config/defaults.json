@@ -1,0 +1,54 @@
+{
+  "codegraph": {
+    "packageName": "@colbymchenry/codegraph",
+    "pinnedVersion": "1.5.0",
+    "minimumVersion": "1.5.0"
+  },
+  "runtime": {
+    "minimumNodeMajor": 18
+  },
+  "install": {
+    "target": "auto",
+    "location": "global",
+    "yes": true,
+    "permissions": true
+  },
+  "project": {
+    "defaultPath": ".",
+    "gitignore": true,
+    "gitignoreEntries": [
+      ".codegraph/"
+    ],
+    "agentDocs": true,
+    "agentDocTargets": [
+      {
+        "template": "AGENTS.codegraph.md",
+        "target": "AGENTS.md"
+      },
+      {
+        "template": "CLAUDE.codegraph.md",
+        "target": "CLAUDE.md"
+      }
+    ],
+    "runStatusAfterInit": true
+  },
+  "doctor": {
+    "agentConfigHints": [
+      {
+        "id": "codex",
+        "label": "Codex CLI",
+        "path": "~/.codex/config.toml"
+      },
+      {
+        "id": "claude",
+        "label": "Claude Code",
+        "path": "~/.claude.json"
+      },
+      {
+        "id": "cursor",
+        "label": "Cursor MCP",
+        "path": "~/.cursor/mcp.json"
+      }
+    ]
+  }
+}
