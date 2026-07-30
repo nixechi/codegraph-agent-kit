@@ -27,13 +27,14 @@ const OVERALL_BLOCKED = "blocked";
 export async function main(argv) {
   const parsed = parseArgs(argv);
 
-  if (parsed.options.help || parsed.command === "help") {
-    printHelp();
+  // version first: a bare `--version`/`-v` still defaults command to "help"
+  if (parsed.options.version || parsed.command === "version") {
+    await printVersion();
     return;
   }
 
-  if (parsed.options.version || parsed.command === "version") {
-    await printVersion();
+  if (parsed.options.help || parsed.command === "help") {
+    printHelp();
     return;
   }
 
