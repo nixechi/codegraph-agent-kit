@@ -48,6 +48,22 @@ codegraph-agent-kit init
 
 기본값은 `.gitignore`에 `.codegraph/`를 추가합니다.
 
+## 새 Git worktree마다 `codegraph init`을 해야 하나요
+
+아닙니다. 기준 branch worktree 하나만 초기화하고 프로젝트 설정에 branch를 지정할 수 있습니다.
+
+```json
+{
+  "worktree": {
+    "baselineBranch": "dev"
+  }
+}
+```
+
+인덱스가 없는 feature worktree에서는 `codegraph-agent-kit explore "<query>"`를 사용합니다. Kit은 같은 Git 저장소의 indexed `dev` worktree로 질의를 전달하고 현재 worktree에서 달라진 파일을 함께 출력합니다.
+
+baseline graph는 변경된 파일의 최신 관계를 포함하지 않을 수 있습니다. Kit이 표시한 경로는 현재 worktree에서 직접 읽고 `git diff`로 보정하세요. branch 전체가 크게 달라진 장기 작업에서 정확한 callers/callees/impact가 필요할 때만 별도 local index를 고려합니다.
+
 ## 설치 상태를 빠르게 보고 싶어요
 
 ```bash

@@ -32,6 +32,11 @@
     ],
     "runStatusAfterInit": true
   },
+  "worktree": {
+    "baselineBranch": null,
+    "baselinePath": null,
+    "changedFileLimit": 50
+  },
   "doctor": {
     "agentConfigHints": [
       {

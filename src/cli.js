@@ -23,6 +23,9 @@ const CHECK_KIND_HINT = "hint";
 const OVERALL_OK = "ok";
 const OVERALL_DEGRADED = "degraded_but_usable";
 const OVERALL_BLOCKED = "blocked";
+const INDEX_MODE_LOCAL = "local";
+const INDEX_MODE_BASELINE = "baseline";
+const INDEX_MODE_MISSING = "missing";
 
 export async function main(argv) {
   const parsed = parseArgs(argv);
@@ -51,6 +54,9 @@ export async function main(argv) {
       break;
     case "doctor":
       await runDoctor(context);
+      break;
+    case "explore":
+      await runExplore(context);
       break;
     case "upgrade":
       await runUpgrade(context);
@@ -300,7 +306,7 @@ async function runDoctor({ config, configPath, options, positionals }) {
   }
 
   checks.push(await getProjectDirectoryCheck(projectRoot));
-  checks.push(await getProjectIndexCheck(projectRoot));
+  checks.push(await getProjectIndexCheck(projectRoot, resolveWorktreeOptions(config, options)));
   checks.push(await getGitignoreCheck(projectRoot, config.project.gitignoreEntries));
   checks.push(...await getAgentConfigChecks(config.doctor.agentConfigHints));
 
@@ -316,6 +322,58 @@ async function runDoctor({ config, configPath, options, positionals }) {
   if (strictFailure) {
     process.exitCode = 1;
   }
+}
+
+async function runExplore({ config, options, positionals }) {
+  const query = positionals.join(" ").trim();
+  if (!query) {
+    throw new Error("Explore needs a question or symbol name.");
+  }
+
+  const projectRoot = path.resolve(
+    process.cwd(),
+    stringOption(options.project, config.project.defaultPath)
+  );
+  await assertDirectory(projectRoot);
+
+  const indexSelection = resolveWorktreeIndex({
+    projectRoot,
+    ...resolveWorktreeOptions(config, options)
+  });
+  if (indexSelection.mode === INDEX_MODE_MISSING) {
+    throw new Error(indexSelection.detail);
+  }
+
+  const versionPolicy = resolveVersionPolicy(config, options);
+  const codegraph = resolveCodeGraph(config, versionPolicy, indexSelection.indexRoot);
+  if (!codegraph) {
+    throw new Error("Explore needs a project-local CodeGraph install, or `codegraph`/`npx` on PATH.");
+  }
+
+  if (indexSelection.mode === INDEX_MODE_BASELINE) {
+    const changedFiles = getChangedFilesSinceBaseline({
+      baselineHead: indexSelection.baselineHead,
+      projectRoot
+    });
+    printBaselineNotice({
+      changedFileLimit: resolveChangedFileLimit(config, options),
+      changedFiles,
+      indexSelection,
+      projectRoot
+    });
+  }
+
+  const args = ["explore", "--path", indexSelection.indexRoot];
+  const maxFiles = stringOption(options.maxFiles, null);
+  if (maxFiles) {
+    args.push("--max-files", maxFiles);
+  }
+  args.push(query);
+
+  runExternal(codegraph, args, {
+    cwd: indexSelection.indexRoot,
+    dryRun: Boolean(options.dryRun)
+  });
 }
 
 async function runUpgrade({ config, options, positionals }) {
@@ -605,7 +663,7 @@ function resolveCodeGraph(config, versionPolicy, searchDir = process.cwd()) {
   const codegraphPath = findExecutable("codegraph");
   if (codegraphPath) {
     return {
-      command: "codegraph",
+      command: codegraphPath,
       baseArgs: [],
       source: "path",
       path: codegraphPath,
@@ -685,8 +743,9 @@ function runExternal(invocation, args, options = {}) {
   }
 }
 
-function captureCommand(command, args) {
+function captureCommand(command, args, options = {}) {
   return spawnCommand(command, args, {
+    cwd: options.cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"]
   });
@@ -774,15 +833,289 @@ async function getProjectDirectoryCheck(projectRoot) {
   };
 }
 
-async function getProjectIndexCheck(projectRoot) {
-  const indexPath = path.join(projectRoot, CODEGRAPH_INDEX_DIR);
-  const stat = await fsp.stat(indexPath).catch(() => null);
+function resolveWorktreeOptions(config, options) {
+  return {
+    baselineBranch: stringOption(options.baselineBranch, config.worktree?.baselineBranch ?? null),
+    baselinePath: stringOption(options.baseline, config.worktree?.baselinePath ?? null)
+  };
+}
+
+function resolveChangedFileLimit(config, options) {
+  const configuredLimit = Number(config.worktree?.changedFileLimit ?? 50);
+  const requestedLimit = Number(options.changedFileLimit ?? configuredLimit);
+
+  if (!Number.isInteger(requestedLimit) || requestedLimit < 1) {
+    throw new Error("--changed-file-limit must be a positive integer.");
+  }
+
+  return requestedLimit;
+}
+
+function hasCodeGraphIndex(projectRoot) {
+  try {
+    return fs.statSync(path.join(projectRoot, CODEGRAPH_INDEX_DIR, "codegraph.db")).isFile();
+  } catch {
+    return false;
+  }
+}
+
+export function parseGitWorktreeList(output) {
+  const worktrees = [];
+  let current = null;
+
+  for (const line of output.split(/\r?\n/)) {
+    if (line.startsWith("worktree ")) {
+      if (current) {
+        worktrees.push(current);
+      }
+      current = { path: line.slice("worktree ".length) };
+      continue;
+    }
+
+    if (!current || line.length === 0) {
+      continue;
+    }
+
+    if (line.startsWith("HEAD ")) {
+      current.head = line.slice("HEAD ".length);
+    } else if (line.startsWith("branch ")) {
+      current.branch = line.slice("branch ".length);
+    } else if (line === "detached") {
+      current.detached = true;
+    }
+  }
+
+  if (current) {
+    worktrees.push(current);
+  }
+
+  return worktrees;
+}
+
+function listGitWorktrees(projectRoot) {
+  const result = captureCommand("git", ["worktree", "list", "--porcelain"], { cwd: projectRoot });
+  if (result.status !== 0) {
+    return [];
+  }
+  return parseGitWorktreeList(result.stdout);
+}
+
+function resolveGitCommonDir(projectRoot) {
+  const result = captureCommand("git", ["rev-parse", "--git-common-dir"], { cwd: projectRoot });
+  if (result.status !== 0) {
+    return null;
+  }
+
+  const gitCommonDir = result.stdout.trim();
+  if (!gitCommonDir) {
+    return null;
+  }
+
+  return fs.realpathSync(path.resolve(projectRoot, gitCommonDir));
+}
+
+function gitWorktreeIsClean(projectRoot) {
+  const result = captureCommand("git", ["status", "--porcelain"], { cwd: projectRoot });
+  return result.status === 0 && result.stdout.trim().length === 0;
+}
+
+function normalizeBranchRef(branch) {
+  if (!branch) {
+    return null;
+  }
+  return branch.startsWith("refs/heads/") ? branch : `refs/heads/${branch}`;
+}
+
+export function selectBaselineWorktree(worktrees, options = {}) {
+  const baselineBranch = normalizeBranchRef(options.baselineBranch);
+  const indexedWorktrees = worktrees.filter((worktree) => worktree.hasIndex);
+  const candidates = baselineBranch
+    ? indexedWorktrees.filter((worktree) => worktree.branch === baselineBranch)
+    : indexedWorktrees;
+
+  if (candidates.length === 1) {
+    return { candidate: candidates[0], reason: null };
+  }
+
+  if (candidates.length === 0) {
+    const qualifier = baselineBranch
+      ? ` on branch ${baselineBranch.replace("refs/heads/", "")}`
+      : "";
+    return {
+      candidate: null,
+      reason: `No indexed baseline worktree${qualifier} was found for this Git repository.`
+    };
+  }
+
+  return {
+    candidate: null,
+    reason: "Multiple indexed worktrees were found. Configure `worktree.baselineBranch` or pass `--baseline`."
+  };
+}
+
+export function resolveWorktreeIndex({ projectRoot, baselineBranch = null, baselinePath = null }) {
+  const resolvedProjectRoot = fs.realpathSync(projectRoot);
+  if (hasCodeGraphIndex(resolvedProjectRoot)) {
+    return {
+      mode: INDEX_MODE_LOCAL,
+      indexRoot: resolvedProjectRoot,
+      detail: `using local index at ${path.join(resolvedProjectRoot, CODEGRAPH_INDEX_DIR)}`
+    };
+  }
+
+  const currentCommonDir = resolveGitCommonDir(resolvedProjectRoot);
+  if (!currentCommonDir) {
+    return {
+      mode: INDEX_MODE_MISSING,
+      detail: `No local CodeGraph index exists in ${resolvedProjectRoot}, and it is not a Git worktree.`
+    };
+  }
+
+  let candidate;
+  if (baselinePath) {
+    const requestedBaselinePath = path.resolve(resolvedProjectRoot, baselinePath);
+    if (!fs.existsSync(requestedBaselinePath)) {
+      return {
+        mode: INDEX_MODE_MISSING,
+        detail: `Configured baseline path does not exist: ${requestedBaselinePath}`
+      };
+    }
+    const resolvedBaselinePath = fs.realpathSync(requestedBaselinePath);
+    if (!hasCodeGraphIndex(resolvedBaselinePath)) {
+      return {
+        mode: INDEX_MODE_MISSING,
+        detail: `Configured baseline has no CodeGraph index: ${resolvedBaselinePath}`
+      };
+    }
+    if (resolveGitCommonDir(resolvedBaselinePath) !== currentCommonDir) {
+      return {
+        mode: INDEX_MODE_MISSING,
+        detail: `Configured baseline belongs to a different Git repository: ${resolvedBaselinePath}`
+      };
+    }
+    candidate = listGitWorktrees(resolvedProjectRoot).find((worktree) => (
+      fs.existsSync(worktree.path) && fs.realpathSync(worktree.path) === resolvedBaselinePath
+    )) ?? { path: resolvedBaselinePath };
+  } else {
+    const worktrees = listGitWorktrees(resolvedProjectRoot)
+      .filter((worktree) => fs.existsSync(worktree.path))
+      .map((worktree) => ({
+        ...worktree,
+        hasIndex: hasCodeGraphIndex(worktree.path)
+      }));
+    const selection = selectBaselineWorktree(worktrees, { baselineBranch });
+    if (!selection.candidate) {
+      return {
+        mode: INDEX_MODE_MISSING,
+        detail: `${selection.reason} Initialize one canonical checkout, not every linked worktree.`
+      };
+    }
+    candidate = selection.candidate;
+  }
+
+  const indexRoot = fs.realpathSync(candidate.path);
+  if (!gitWorktreeIsClean(indexRoot)) {
+    return {
+      mode: INDEX_MODE_MISSING,
+      detail: `Baseline worktree must be clean so its index has an unambiguous source snapshot: ${indexRoot}`
+    };
+  }
+
+  const baselineHead = candidate.head ?? captureCommand(
+    "git",
+    ["rev-parse", "HEAD"],
+    { cwd: indexRoot }
+  ).stdout.trim();
+
+  return {
+    mode: INDEX_MODE_BASELINE,
+    indexRoot,
+    baselineHead,
+    baselineBranch: candidate.branch ?? null,
+    detail: `using baseline index at ${path.join(indexRoot, CODEGRAPH_INDEX_DIR)}`
+  };
+}
+
+export function parseGitNameStatus(output) {
+  return output
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((line) => {
+      const separatorIndex = line.indexOf("\t");
+      if (separatorIndex === -1) {
+        return { status: "?", path: line };
+      }
+      return {
+        status: line.slice(0, separatorIndex),
+        path: line.slice(separatorIndex + 1)
+      };
+    });
+}
+
+export function getChangedFilesSinceBaseline({ baselineHead, projectRoot }) {
+  const diffResult = captureCommand(
+    "git",
+    ["diff", "--name-status", "--no-renames", baselineHead, "--"],
+    { cwd: projectRoot }
+  );
+  if (diffResult.status !== 0) {
+    return {
+      files: [],
+      warning: `Unable to compare this worktree with baseline ${baselineHead}.`
+    };
+  }
+
+  const untrackedResult = captureCommand(
+    "git",
+    ["ls-files", "--others", "--exclude-standard"],
+    { cwd: projectRoot }
+  );
+  const files = parseGitNameStatus(diffResult.stdout);
+  if (untrackedResult.status === 0) {
+    files.push(...untrackedResult.stdout
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((filePath) => ({ status: "?", path: filePath })));
+  }
+
+  return {
+    files: files.sort((left, right) => left.path.localeCompare(right.path)),
+    warning: null
+  };
+}
+
+function printBaselineNotice({ changedFileLimit, changedFiles, indexSelection, projectRoot }) {
+  console.log("CodeGraph-Agent-Kit worktree baseline mode");
+  console.log(`- current worktree: ${projectRoot}`);
+  console.log(`- baseline index: ${indexSelection.indexRoot}`);
+  console.log(`- baseline commit: ${indexSelection.baselineHead}`);
+
+  if (changedFiles.warning) {
+    console.log(`- warning: ${changedFiles.warning}`);
+  } else if (changedFiles.files.length === 0) {
+    console.log("- changed paths: none; the worktree matches the indexed baseline");
+  } else {
+    console.log(`- changed paths: ${changedFiles.files.length}; graph results may be stale for these paths`);
+    for (const file of changedFiles.files.slice(0, changedFileLimit)) {
+      console.log(`  ${file.status} ${file.path}`);
+    }
+    if (changedFiles.files.length > changedFileLimit) {
+      console.log(`  ... ${changedFiles.files.length - changedFileLimit} more`);
+    }
+    console.log("- read changed paths from the current worktree before making structural conclusions");
+  }
+  console.log("");
+}
+
+async function getProjectIndexCheck(projectRoot, worktreeOptions) {
+  const selection = resolveWorktreeIndex({ projectRoot, ...worktreeOptions });
+  const status = selection.mode === INDEX_MODE_MISSING ? WARNING : SUCCESS;
   return {
     id: "project-index",
-    label: "Project CodeGraph index",
+    label: "Project CodeGraph index source",
     kind: CHECK_KIND_HINT,
-    status: stat?.isDirectory() ? SUCCESS : WARNING,
-    detail: stat?.isDirectory() ? indexPath : "not initialized yet; run `codegraph-agent-kit init`"
+    status,
+    detail: selection.detail
   };
 }
 
@@ -978,6 +1311,7 @@ Usage:
   codegraph-agent-kit setup [--target=auto] [--location=global] [--install-cli] [--latest] [--dry-run]
   codegraph-agent-kit init [project-path] [--no-gitignore] [--no-agent-docs] [--dry-run]
   codegraph-agent-kit doctor [project-path] [--json] [--strict]
+  codegraph-agent-kit explore "<question or symbol>" [--project=path] [--baseline-branch=dev]
   codegraph-agent-kit upgrade [version] [--latest] [--check] [--dry-run]
   codegraph-agent-kit uninstall [--target=codex,claude] [--dry-run]
 
@@ -985,6 +1319,7 @@ Commands:
   setup      Install or wire CodeGraph into supported agents with team defaults.
   init       Initialize the current project and ignore the local .codegraph index.
   doctor     Check local prerequisites, agent config hints, and project index state.
+  explore    Query the local index or a configured worktree baseline and report changed paths.
   upgrade    Upgrade CodeGraph to the pinned version by default, or latest with --latest.
   uninstall  Remove CodeGraph agent wiring through CodeGraph's own uninstaller.
 
@@ -993,6 +1328,10 @@ Options:
   --target <value>      auto, all, none, or comma-separated agent ids.
   --location <value>    global or local.
   --project <path>      Project path for init/doctor.
+  --baseline <path>     Explicit indexed worktree to use when the current worktree has no index.
+  --baseline-branch     Select an indexed worktree by local branch name.
+  --changed-file-limit  Maximum changed paths printed in baseline mode (default: 50).
+  --max-files <number>  Maximum source files returned by CodeGraph explore.
   --codegraph-version   Override the pinned CodeGraph version for this run.
   --install-cli         setup only: npm install -g the pinned CodeGraph CLI first.
   --latest              Use @colbymchenry/codegraph@latest for this run.
