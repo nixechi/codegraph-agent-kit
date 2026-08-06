@@ -1,7 +1,7 @@
 {
   "name": "@nixechi/codegraph-agent-kit",
-  "version": "0.1.0",
-  "description": "Team wrapper kit for installing and initializing CodeGraph with predictable defaults.",
+  "version": "0.2.0",
+  "description": "Team wrapper kit for installing, initializing, and routing CodeGraph with predictable defaults.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/nixechi/codegraph-agent-kit.git"

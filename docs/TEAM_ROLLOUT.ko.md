@@ -21,6 +21,7 @@ npx @nixechi/codegraph-agent-kit init
 - `setup`은 개인 PC 1회 설정입니다.
 - `init`은 프로젝트별 1회 설정입니다.
 - `.codegraph/`는 로컬 인덱스이므로 Git에 커밋하지 않습니다.
+- linked worktree를 많이 사용하는 프로젝트는 기준 branch worktree 하나만 인덱싱하고 `worktree.baselineBranch`로 지정합니다.
 - 에이전트가 MCP 설정을 읽게 하려면 `setup` 후 재시작합니다.
 - CodeGraph는 팀에서 검증한 pinned version을 기본값으로 씁니다.
 - 최신 CodeGraph는 `--latest`를 붙였을 때만 사용합니다.
@@ -54,6 +55,9 @@ npx @nixechi/codegraph-agent-kit upgrade --latest
   },
   "project": {
     "gitignore": true
+  },
+  "worktree": {
+    "baselineBranch": "dev"
   }
 }
 ```
@@ -63,5 +67,6 @@ npx @nixechi/codegraph-agent-kit upgrade --latest
 - CodeGraph 자체를 fork하지 않습니다.
 - CodeGraph MCP 설정 파일을 직접 편집하지 않습니다.
 - `.codegraph/` 인덱스를 공유 artifact로 배포하지 않습니다.
+- 서로 다른 branch가 같은 SQLite DB를 직접 쓰게 하지 않습니다. Kit의 baseline mode는 기준 인덱스를 읽고 현재 worktree의 변경 경로를 별도로 표시합니다.
 
 CodeGraph의 공식 installer와 uninstaller가 이미 marker 기반 cleanup을 제공하므로, v1 Kit은 그 위에 팀 표준 인터페이스만 얇게 얹습니다.
