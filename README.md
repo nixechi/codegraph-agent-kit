@@ -133,5 +133,6 @@ node bin/codegraph-agent-kit.js init --dry-run
 
 ## Docs
 
+- [CHANGELOG.md](CHANGELOG.md) — 버전별 주요 변경 사항
 - [docs/TEAM_ROLLOUT.ko.md](docs/TEAM_ROLLOUT.ko.md) — 팀 배포 절차와 운영 정책
 - [docs/TROUBLESHOOTING.ko.md](docs/TROUBLESHOOTING.ko.md) — 자주 겪는 문제 해결

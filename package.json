@@ -22,6 +22,7 @@
     "docs/",
     "src/",
     "templates/",
+    "CHANGELOG.md",
     "README.md"
   ],
   "engines": {
