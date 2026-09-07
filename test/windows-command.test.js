@@ -3,9 +3,9 @@ import { test } from "node:test";
 import { buildWindowsCommandLine } from "../src/cli.js";
 
 test("buildWindowsCommandLine: bare command and simple args stay unquoted", () => {
-  const commandLine = buildWindowsCommandLine("npx", ["-y", "@colbymchenry/codegraph@1.5.0", "install", "--target=codex,claude"]);
+  const commandLine = buildWindowsCommandLine("npx", ["-y", "@colbymchenry/codegraph@1.6.0", "install", "--target=codex,claude"]);
 
-  assert.equal(commandLine, "npx -y @colbymchenry/codegraph@1.5.0 install --target=codex,claude");
+  assert.equal(commandLine, "npx -y @colbymchenry/codegraph@1.6.0 install --target=codex,claude");
 });
 
 test("buildWindowsCommandLine: windows-style paths stay unquoted", () => {

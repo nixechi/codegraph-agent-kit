@@ -24,7 +24,7 @@ codegraph-agent-kit setup --install-cli
 전역 설치 대신 레포 단위로 관리하고 싶으면 해당 레포에 devDependency로 설치해도 됩니다.
 
 ```bash
-npm install -D @colbymchenry/codegraph@1.5.0
+npm install -D @colbymchenry/codegraph@1.6.0
 ```
 
 kit은 프로젝트의 `node_modules/.bin/codegraph`를 감지해서 PATH 설치보다 우선 사용합니다(우선순위: project-local → PATH → npx fallback). 이 경우 `doctor`도 `overall: ok`로 표시됩니다.

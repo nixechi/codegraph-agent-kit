@@ -40,6 +40,21 @@ npx @nixechi/codegraph-agent-kit upgrade
 npx @nixechi/codegraph-agent-kit upgrade --latest
 ```
 
+## CodeGraph 1.6.0으로 갱신
+
+이번 기본 엔진 버전은 1.6.0입니다. 프로젝트 설정이 기본값보다 우선하므로,
+기존 프로젝트의 `pinnedVersion`과 `minimumVersion`도 함께 확인하세요.
+이미 배포된 Kit 0.2.0에서도 프로젝트 설정으로 1.6.0을 선택할 수 있습니다.
+
+1. 프로젝트 루트에서 `codegraph-agent-kit upgrade`를 실행합니다.
+2. 사용하는 에이전트의 CodeGraph MCP 서버를 재시작합니다. CLI 교체만으로 실행 중인 서버가 바뀌지는 않습니다.
+3. 기준 체크아웃 루트에서 `codegraph index .`로 인덱스를 전체 재생성합니다.
+4. `codegraph-agent-kit doctor`를 실행하고 대표 심볼과 호출 관계를 현재 소스와 대조합니다.
+
+모노레포는 루트 인덱스 하나로 검증합니다. 앱별로 다시 초기화하지 않습니다.
+다른 worktree에서 기준 인덱스를 재사용하려면 기준 체크아웃이 깨끗해야 합니다.
+[공식 릴리스의 재인덱싱 안내](https://github.com/colbymchenry/codegraph/releases/tag/v1.6.0)를 참고하세요.
+
 ## 커스터마이징
 
 프로젝트 루트나 상위 디렉터리에 `codegraph-agent-kit.config.json`을 두면 기본값을 덮어쓸 수 있습니다.
@@ -47,7 +62,7 @@ npx @nixechi/codegraph-agent-kit upgrade --latest
 ```json
 {
   "codegraph": {
-    "pinnedVersion": "1.5.0"
+    "pinnedVersion": "1.6.0"
   },
   "install": {
     "target": "codex,claude",

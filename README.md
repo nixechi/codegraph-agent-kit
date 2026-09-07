@@ -82,7 +82,7 @@ codegraph-agent-kit upgrade --latest
 ```json
 {
   "codegraph": {
-    "pinnedVersion": "1.5.0"
+    "pinnedVersion": "1.6.0"
   },
   "install": {
     "target": "codex,claude",
